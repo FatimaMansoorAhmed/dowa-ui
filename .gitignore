@@ -1,0 +1,14 @@
+# Dependencies
+node_modules/
+
+# Environment Variables
+.env
+.env*.local
+
+# Production Build
+/build
+/.next/
+
+# Logs & System Files
+*.log
+.DS_Store
