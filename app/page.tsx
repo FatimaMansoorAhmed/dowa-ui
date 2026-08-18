@@ -110,7 +110,7 @@ const CustomTooltip = ({ active, payload, label }: any) => {
   return null;
 };
 
-export function FinancialOverviewChart() {
+function FinancialOverviewChart() {
   const [selectedYear, setSelectedYear] = useState<string>("2026");
 
   // Calculate chart data dynamically with Profit / Loss values
