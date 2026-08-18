@@ -280,7 +280,7 @@ const initialPurchases: Purchase[] = [
 export default function Home() {
   const [loggedIn, setLoggedIn] = useState(false);
   const [role, setRole] = useState<"CEO" | "Staff">("Staff");
-  const [user, setUser] = useState("fatima");
+  const [user, setUser] = useState(" ");
   const [view, setView] = useState("dashboard");
   const [customers, setCustomers] = useState(initialCustomers);
   const [plants, setPlants] = useState(initialPlants);
