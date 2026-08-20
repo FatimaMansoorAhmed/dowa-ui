@@ -1,6 +1,5 @@
 "use client";
 
-
 import { useMemo, useState } from "react";
 import React from "react";
 import {
@@ -212,11 +211,8 @@ type Customer = { id: string; name: string; mobile: string; balance: number; sta
 type Plant = { id: string; name: string; mobile: string; opening: number; status: "active" | "inactive"; };
 type Rate = { id: string; company: string; party: string; r11: number; r45: number; updated: string; };
 type Sale = { id: string; date: string; customer: string; q11: number; q45: number; amount: number; payment: number; method: string; enteredBy: string; };
-// type Payment = { id: string; customer: string; date: string; amount: number; method: string; account: string; enteredBy: string; };
 type Purchase = { id: string; plant: string; date: string; q11: number; q45: number; amount: number; payment: number; };
 type Toast = { id: number; text: string; kind?: "success" | "error" };
-// Is puraani line ko delete kar dein:
-// type Payment = { id: string; customer: string; date: string; amount... }
 
 export interface Payment {
   id: string;
@@ -226,8 +222,38 @@ export interface Payment {
   customer?: string;
   plant?: string;
   account?: string;
-  enteredBy?:string; // 👈 Yeh line add karein
+  enteredBy?:string;
 }
+
+// ==== Unified Sale types ====
+export type OrderStatus = "pending" | "approved" | "cancelled";
+
+export type UnifiedSaleOrder = {
+  id: string;
+  display_id: string;
+  date: string;
+  customerName: string;
+  plantName: string;
+  q11: number;
+  q45: number;
+  sellingRate11: number;
+  sellingRate45: number;
+  purchaseRate11: number;
+  purchaseRate45: number;
+  totalSellingAmount: number;
+  totalPurchaseAmount: number;
+  totalCreditReceived: number;
+  cashReceived: number;
+  cashAccount: string;
+  homeExpenseAmount: number;
+  expenseCategory: string;
+  ownerDrawingsAmount: number;
+  directPlantPayment: number;
+  plantAccount: string;
+  status: OrderStatus;
+  enteredBy: string;
+  approvedBy?: string;
+};
 
 const money = (n: number) => `Rs ${Math.round(n).toLocaleString("en-PK")}`;
 const kg = (q11: number, q45: number) => q11 * 11.8 + q45 * 45.4;
@@ -277,6 +303,35 @@ const initialPurchases: Purchase[] = [
   {id:"PUR-000003", plant:"Bouch Plant Private Limited", date:"Jun 03", q11:0, q45:203, amount:3236366, payment:3236367},
 ];
 
+// Seed data for the Unified Sale order queue
+const initialUnifiedOrders: UnifiedSaleOrder[] = [
+  {
+    id: "USALE-001",
+    display_id: "USALE-000101",
+    date: "Aug 20, 2026",
+    customerName: "Bilal LPG Traders",
+    plantName: "Pakistan State Oil",
+    q11: 10,
+    q45: 2,
+    sellingRate11: 3000,
+    sellingRate45: 11500,
+    purchaseRate11: 2800,
+    purchaseRate45: 11000,
+    totalSellingAmount: 53000,
+    totalPurchaseAmount: 50000,
+    totalCreditReceived: 20000,
+    cashReceived: 15000,
+    cashAccount: "Main Cash",
+    homeExpenseAmount: 5000,
+    expenseCategory: "Home Expense",
+    ownerDrawingsAmount: 0,
+    directPlantPayment: 50000,
+    plantAccount: "PSO",
+    status: "pending",
+    enteredBy: "fatima",
+  },
+];
+
 export default function Home() {
   const [loggedIn, setLoggedIn] = useState(false);
   const [role, setRole] = useState<"CEO" | "Staff">("Staff");
@@ -288,13 +343,14 @@ export default function Home() {
   const [sales, setSales] = useState(initialSales);
   const [payments, setPayments] = useState(initialPayments);
   const [purchases, setPurchases] = useState(initialPurchases);
+  const [unifiedOrders, setUnifiedOrders] = useState<UnifiedSaleOrder[]>(initialUnifiedOrders);
   const [selectedCustomer, setSelectedCustomer] = useState("CUS-001");
   const [customerSearch, setCustomerSearch] = useState("");
   const [plantSearch, setPlantSearch] = useState("");
   const [rateSearch, setRateSearch] = useState("");
   const [month, setMonth] = useState("08");
   const [year, setYear] = useState("2026");
-  const [modal, setModal] = useState<"customer" | "payment" | "plant" | "purchase" | "rate" | "sale" | "plantPayment" | null>(null);
+  const [modal, setModal] = useState<"customer" | "payment" | "plant" | "purchase" | "rate" | "plantPayment" | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   const toast = (text: string, kind: "success"|"error" = "success") => {
@@ -317,7 +373,19 @@ export default function Home() {
         {view === "dashboard" && <Dashboard customers={customers} sales={sales} rates={rates} />}
         {view === "rates-new" && <RateEntry rates={rates} setRates={setRates} onToast={toast} openModal={() => setModal("rate")} />}
         {view === "rates" && <RateDashboard rates={rates} search={rateSearch} setSearch={setRateSearch} />}
-        {view === "sale" && <NewSale customers={customers} setCustomers={setCustomers} sales={sales} setSales={setSales} payments={payments} setPayments={setPayments} rates={rates} onToast={toast} openModal={setModal} />}
+        {view === "unified-sale" && (
+          <UnifiedSale
+            customers={customers}
+            setCustomers={setCustomers}
+            plants={plants}
+            setPlants={setPlants}
+            rates={rates}
+            orders={unifiedOrders}
+            setOrders={setUnifiedOrders}
+            onToast={toast}
+            user={user}
+          />
+        )}
         {view === "ledger" && <CustomerLedger customers={customers} selected={selectedCustomer} setSelected={setSelectedCustomer} search={customerSearch} setSearch={setCustomerSearch} sales={sales} payments={payments} />}
         {view === "customers" && <Customers customers={customers} setCustomers={setCustomers} onToast={toast} openModal={() => setModal("customer")} />}
         {view === "purchases" && <Purchases plants={plants} setPlants={setPlants} purchases={purchases} setPurchases={setPurchases} onToast={toast} openModal={setModal} search={plantSearch} setSearch={setPlantSearch} />}
@@ -360,7 +428,7 @@ function Login({role,setRole,user,setUser,onLogin}:{role:"CEO"|"Staff";setRole:(
 }
 
 function Sidebar({view,nav,user,onLogout}:{view:string;nav:(v:string)=>void;user:string;onLogout:()=>void}) {
-  const items = [["dashboard","Dashboard"],["rates-new","New Rate Entry"],["rates","Rate Dashboard"],["sale","New Sale"],["ledger","Customer Ledger"],["customers","Customers"],["purchases","Purchases"],["plant-ledger","Plant Ledger"],["cash","Cash & Bank"],["expenses","Expenses"]];
+  const items = [["dashboard","Dashboard"],["rates-new","New Rate Entry"],["rates","Rate Dashboard"],["unified-sale","Unified Sale"],["ledger","Customer Ledger"],["customers","Customers"],["purchases","Purchases"],["plant-ledger","Plant Ledger"],["cash","Cash & Bank"],["expenses","Expenses"]];
   return <aside className="sidebar">
     <div className="brand"><img src="/dowa-logo.png"/><div><b>DOWA GAS</b><small>AGENCY · KHI</small></div></div>
     <nav>{items.map(([id,label])=><button key={id} className={view===id?"active":""} onClick={()=>nav(id)}><span className="dot">◦</span>{label}</button>)}</nav>
@@ -395,7 +463,6 @@ function RateEntry({
   onToast: (x: string) => void;
   openModal: () => void;
 }) {
-  // Clean Initial State (No hardcoded values)
   const [company, setCompany] = useState("");
   const [party, setParty] = useState("");
   const [r11, setR11] = useState("");
@@ -418,8 +485,6 @@ function RateEntry({
       ...x,
     ]);
     onToast("Rate entry saved");
-    
-    // Clear form after saving
     setCompany("");
     setParty("");
     setR11("");
@@ -435,7 +500,6 @@ function RateEntry({
       />
 
       <div className="two-col">
-        {/* Left Form Panel */}
         <Panel title="New rate">
           <Field label="Company">
             <input
@@ -474,9 +538,7 @@ function RateEntry({
           </button>
         </Panel>
 
-        {/* Right Table Panel with Headers */}
         <Panel title="Today's entries">
-          {/* 💥 Table Header Row */}
           <div
             className="table-row"
             style={{
@@ -494,7 +556,6 @@ function RateEntry({
             <span>45.4 KG Rate</span>
           </div>
 
-          {/* Table Data Rows */}
           {rates.slice(0, 8).map((r) => (
             <div className="table-row" key={r.id} style={{ color: "#0f172a" }}>
               <span style={{ fontWeight: "600" }}>{r.company}</span>
@@ -511,8 +572,7 @@ function RateEntry({
 
 function RateDashboard({rates,search,setSearch}:{rates:Rate[];search:string;setSearch:(x:string)=>void}) {
   const filtered=rates.filter(r=>(r.company+" "+r.party).toLowerCase().includes(search.toLowerCase()));
-  
-  // Explicit 5-column grid layout style matching the table rows
+
   const tableGridStyle: React.CSSProperties = {
     display: "grid",
     gridTemplateColumns: "2fr 1.5fr 1fr 1fr 1.5fr",
@@ -550,7 +610,6 @@ function RateDashboard({rates,search,setSearch}:{rates:Rate[];search:string;setS
           <input placeholder="Search company or party" value={search} onChange={e=>setSearch(e.target.value)}/>
         </div>
 
-        {/* Fixed Horizontal Header Row */}
         <div className="table-head" style={{ ...tableGridStyle, fontWeight: "600", fontSize: "0.85rem", opacity: 0.7, borderBottom: "1px solid #eee" }}>
           <span>Customer name</span>
           <span>Party</span>
@@ -559,7 +618,6 @@ function RateDashboard({rates,search,setSearch}:{rates:Rate[];search:string;setS
           <span>Date</span>
         </div>
 
-        {/* Matching Table Content Rows */}
         {filtered.map(r=>(
           <div className="table-row" style={tableGridStyle} key={r.id}>
             <span>{r.company}</span>
@@ -574,53 +632,447 @@ function RateDashboard({rates,search,setSearch}:{rates:Rate[];search:string;setS
   );
 }
 
-function NewSale({customers,setCustomers,sales,setSales,payments,setPayments,rates,onToast,openModal}:{customers:Customer[];setCustomers:React.Dispatch<React.SetStateAction<Customer[]>>;sales:Sale[];setSales:React.Dispatch<React.SetStateAction<Sale[]>>;payments:Payment[];setPayments:React.Dispatch<React.SetStateAction<Payment[]>>;rates:Rate[];onToast:(x:string)=>void;openModal:(x:"plant"|"customer"|"sale"|"purchase"|"payment"|"rate")=>void}) {
-  const [customer,setCustomer]=useState(customers[0].name),[q11,setQ11]=useState(""),[q45,setQ45]=useState(""),[r11,setR11]=useState(String(rates[0]?.r11||0)),[r45,setR45]=useState(String(rates[0]?.r45||0)),[payment,setPayment]=useState(""),[method,setMethod]=useState("Cash");
-  const total=(+q11||0)*(+r11||0)+(+q45||0)*(+r45||0);
-  const c=customers.find(x=>x.name===customer);
-  const save=()=>{if((+q11||0)+(+q45||0)<=0){onToast("Enter quantity for at least one cylinder size");return;} if(total<=0){onToast("Enter valid rates");return;} const s:Sale={id:"SALE-"+String(sales.length+1).padStart(6,"0"),date:"Aug 17, 4:41 PM",customer,q11:+q11||0,q45:+q45||0,amount:total,payment:+payment||0,method,enteredBy:"fatima"}; setSales(x=>[s,...x]); setCustomers(x=>x.map(z=>z.name===customer?{...z,balance:z.balance+total-(+payment||0)}:z)); onToast("Sale saved and customer ledger updated"); setQ11("");setQ45("");setPayment("");};
+// ==========================================
+// UNIFIED SALE (replaces the old NewSale form)
+// ==========================================
+function UnifiedSale({
+  customers,
+  setCustomers,
+  plants,
+  setPlants,
+  rates,
+  orders,
+  setOrders,
+  onToast,
+  user,
+}: {
+  customers: Customer[];
+  setCustomers: React.Dispatch<React.SetStateAction<Customer[]>>;
+  plants: Plant[];
+  setPlants: React.Dispatch<React.SetStateAction<Plant[]>>;
+  rates: Rate[];
+  orders: UnifiedSaleOrder[];
+  setOrders: React.Dispatch<React.SetStateAction<UnifiedSaleOrder[]>>;
+  onToast: (x: string, kind?: "success" | "error") => void;
+  user: string;
+}) {
+  const [customerName, setCustomerName] = useState(customers[0]?.name || "");
+  const [plantName, setPlantName] = useState(plants[0]?.name || "");
+  const [q11, setQ11] = useState("");
+  const [q45, setQ45] = useState("");
+  const [sellingRate11, setSellingRate11] = useState(String(rates[0]?.r11 || 3000));
+  const [sellingRate45, setSellingRate45] = useState(String(rates[0]?.r45 || 11500));
+  const [purchaseRate11, setPurchaseRate11] = useState(String((rates[0]?.r11 || 3000) - 200));
+  const [purchaseRate45, setPurchaseRate45] = useState(String((rates[0]?.r45 || 11500) - 500));
 
-  // Grid style to keep 5 columns strictly inline in a single horizontal row
-  const salesGridStyle: React.CSSProperties = {
-    display: "grid",
-    gridTemplateColumns: "1.5fr 2fr 1fr 1fr 1.5fr",
-    alignItems: "center",
-    gap: "0.75rem",
-    padding: "0.75rem 1rem",
+  const [totalCreditReceived, setTotalCreditReceived] = useState("");
+  const [cashReceived, setCashReceived] = useState("");
+  const [cashAccount, setCashAccount] = useState("Main Cash");
+  const [homeExpenseAmount, setHomeExpenseAmount] = useState("");
+  const [expenseCategory, setExpenseCategory] = useState("Home Expense");
+  const [ownerDrawingsAmount, setOwnerDrawingsAmount] = useState("");
+
+  const [directPlantPayment, setDirectPlantPayment] = useState("");
+  const [plantAccount, setPlantAccount] = useState("PSO");
+
+  const [selectedOrder, setSelectedOrder] = useState<UnifiedSaleOrder | null>(null);
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+
+  const numQ11 = +q11 || 0;
+  const numQ45 = +q45 || 0;
+  const totalSelling = numQ11 * (+sellingRate11 || 0) + numQ45 * (+sellingRate45 || 0);
+  const totalPurchase = numQ11 * (+purchaseRate11 || 0) + numQ45 * (+purchaseRate45 || 0);
+
+  const numCredit = +totalCreditReceived || 0;
+  const numCash = +cashReceived || 0;
+  const numExpense = +homeExpenseAmount || 0;
+  const numDrawings = +ownerDrawingsAmount || 0;
+  const settlementSum = numCash + numExpense + numDrawings;
+  const settlementMatches = Math.abs(settlementSum - numCredit) < 0.01;
+
+  const numPlantPay = +directPlantPayment || 0;
+  const netPlantImpact = totalPurchase - numPlantPay;
+  const isAdvancePlantPayment = numPlantPay > totalPurchase;
+
+  const selectedCustObj = customers.find((c) => c.name === customerName);
+  const selectedPlantObj = plants.find((p) => p.name === plantName);
+
+  const projectedCustomerBal = selectedCustObj ? selectedCustObj.balance + totalSelling - numCredit : 0;
+  const projectedPlantBal = selectedPlantObj ? selectedPlantObj.opening + netPlantImpact : 0;
+
+  const handleSubmitOrder = () => {
+    if (!settlementMatches) {
+      onToast("Settlement split does not match Total Credit Received!", "error");
+      return;
+    }
+
+    const newOrder: UnifiedSaleOrder = {
+      id: "USALE-" + Date.now(),
+      display_id: `USALE-${Math.floor(100000 + Math.random() * 900000)}`,
+      date: "Today",
+      customerName,
+      plantName,
+      q11: numQ11,
+      q45: numQ45,
+      sellingRate11: +sellingRate11 || 0,
+      sellingRate45: +sellingRate45 || 0,
+      purchaseRate11: +purchaseRate11 || 0,
+      purchaseRate45: +purchaseRate45 || 0,
+      totalSellingAmount: totalSelling,
+      totalPurchaseAmount: totalPurchase,
+      totalCreditReceived: numCredit,
+      cashReceived: numCash,
+      cashAccount,
+      homeExpenseAmount: numExpense,
+      expenseCategory,
+      ownerDrawingsAmount: numDrawings,
+      directPlantPayment: numPlantPay,
+      plantAccount,
+      status: "pending",
+      enteredBy: user || "Staff",
+    };
+
+    setOrders((prev) => [newOrder, ...prev]);
+    onToast("Order created in Pending state. Ledgers awaiting approval.");
+
+    setQ11("");
+    setQ45("");
+    setTotalCreditReceived("");
+    setCashReceived("");
+    setHomeExpenseAmount("");
+    setOwnerDrawingsAmount("");
+    setDirectPlantPayment("");
   };
 
-  return <><Header eyebrow="NEW SALE" title="Record a sale" desc="One entry can cover both cylinder sizes and an optional payment — everything posts to the customer ledger automatically."/><div className="two-col"><Panel title="Sale entry">
-    <div className="form-grid three"><Field label="Date"><input type="date" defaultValue="2026-08-17"/></Field><Field label="Gate Pass (optional)"><input placeholder="GP-0001"/></Field><Field label="Vehicle No."><input placeholder="KW-7517"/></Field></div>
-    <Field label="Customer"><select value={customer} onChange={e=>setCustomer(e.target.value)}>{customers.map(c=><option key={c.id}>{c.name}</option>)}</select></Field>
-    <div className="cyl-grid"><div><h4>11.8 KG</h4><Field label="Qty"><input type="number" value={q11} onChange={e=>setQ11(e.target.value)}/></Field><Field label="Rate / cylinder"><input type="number" value={r11} onChange={e=>setR11(e.target.value)}/></Field><div className="sub">{money((+q11||0)*(+r11||0))}</div></div><div><h4>45.4 KG</h4><Field label="Qty"><input type="number" value={q45} onChange={e=>setQ45(e.target.value)}/></Field><Field label="Rate / cylinder"><input type="number" value={r45} onChange={e=>setR45(e.target.value)}/></Field><div className="sub">{money((+q45||0)*(+r45||0))}</div></div></div>
-    <div className="total"><span>TOTAL SALE AMOUNT</span><b>{money(total)}</b></div>
-    <div className="section-title">Record a payment now</div>
-    <div className="form-grid three"><Field label="Method"><select value={method} onChange={e=>setMethod(e.target.value)}><option>Cash</option><option>Bank Transfer</option><option>Cheque</option></select></Field><Field label="Pay to account"><select><option>PSO</option><option>Main Cash</option><option>HBL</option></select></Field><Field label="Amount"><input type="number" value={payment} onChange={e=>setPayment(e.target.value)}/></Field></div>
-    <div className="balance-preview">Current balance <b>{money(c?.balance||0)}</b> → after this entry <strong>{money((c?.balance||0)+total-(+payment||0))}</strong></div>
-    <button className="primary full" onClick={save}>Save Sale</button>
-  </Panel>
-  
-  <Panel title="Recent sales">
-    {/* Fixed Horizontal Table Header */}
-    <div className="table-head" style={{ ...salesGridStyle, fontWeight: "600", fontSize: "0.85rem", opacity: 0.7, borderBottom: "1px solid #eee" }}>
-      <span>ID</span>
-      <span>Customer</span>
-      <span>11.8 KG</span>
-      <span>45.4 KG</span>
-      <span>Amount</span>
-    </div>
-    
-    {/* Matching Horizontal Data Rows */}
-    {sales.slice(0,8).map(s=>(
-      <div className="table-row" style={salesGridStyle} key={s.id}>
-        <span>{s.id}</span>
-        <span>{s.customer}</span>
-        <span>{s.q11||"—"}</span>
-        <span>{s.q45||"—"}</span>
-        <span>{money(s.amount)}</span>
+  const handleApprove = (order: UnifiedSaleOrder) => {
+    setCustomers((prev) =>
+      prev.map((c) => (c.name === order.customerName ? { ...c, balance: c.balance + order.totalSellingAmount - order.totalCreditReceived } : c))
+    );
+
+    setPlants((prev) =>
+      prev.map((p) => (p.name === order.plantName ? { ...p, opening: p.opening + (order.totalPurchaseAmount - order.directPlantPayment) } : p))
+    );
+
+    setOrders((prev) =>
+      prev.map((o) => (o.id === order.id ? { ...o, status: "approved", approvedBy: user || "CEO" } : o))
+    );
+
+    onToast(`Order ${order.display_id} Approved! Ledgers mutated.`);
+    if (selectedOrder?.id === order.id) setSelectedOrder(null);
+  };
+
+  const handleCancel = (orderId: string) => {
+    setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: "cancelled" } : o)));
+    onToast("Order Cancelled. No ledger balances were touched.");
+    setConfirmCancelId(null);
+    if (selectedOrder?.id === orderId) setSelectedOrder(null);
+  };
+
+  return (
+    <>
+      <Header
+        eyebrow="UNIFIED SALE"
+        title="Unified Sale, Settlement & Direct Plant Payment"
+        desc="Single workflow for Cylinder Sale, Cash/Expense Settlement, and Plant Direct Payment."
+      />
+
+      <div className="two-col" style={{ gridTemplateColumns: "1.3fr 1fr", gap: "1rem" }}>
+        {/* Entry Panel */}
+        <Panel title="Create Unified Sale Order">
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
+            <Field label="Customer">
+              <select value={customerName} onChange={(e) => setCustomerName(e.target.value)}>
+                {customers.map((c) => (
+                  <option key={c.id} value={c.name}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Plant / Supplier">
+              <select value={plantName} onChange={(e) => setPlantName(e.target.value)}>
+                {plants.map((p) => (
+                  <option key={p.id} value={p.name}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+
+          <div style={{ marginTop: "0.75rem" }}>
+            <div className="eyebrow" style={{ fontSize: "11px", marginBottom: "4px" }}>
+              CYLINDER SALES & PURCHASES
+            </div>
+            <div className="cyl-grid">
+              <div>
+                <h4>11.8 KG CYLINDER</h4>
+                <Field label="Qty">
+                  <input type="number" placeholder="0" value={q11} onChange={(e) => setQ11(e.target.value)} />
+                </Field>
+
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem" }}>
+                  <Field label="Pur Rate">
+                    <input type="number" value={purchaseRate11} onChange={(e) => setPurchaseRate11(e.target.value)} />
+                  </Field>
+                  <Field label="Sell Rate">
+                    <input type="number" value={sellingRate11} onChange={(e) => setSellingRate11(e.target.value)} />
+                  </Field>
+                </div>
+              </div>
+
+              <div>
+                <h4>45.4 KG CYLINDER</h4>
+                <Field label="Qty">
+                  <input type="number" placeholder="0" value={q45} onChange={(e) => setQ45(e.target.value)} />
+                </Field>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem" }}>
+                  <Field label="Pur Rate">
+                    <input type="number" value={purchaseRate45} onChange={(e) => setPurchaseRate45(e.target.value)} />
+                  </Field>
+                  <Field label="Sell Rate">
+                    <input type="number" value={sellingRate45} onChange={(e) => setSellingRate45(e.target.value)} />
+                  </Field>
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "0.5rem", background: "#0f172a", color: "#fff", padding: "0.5rem", borderRadius: "6px", marginTop: "0.5rem" }}>
+              <div>
+                <small style={{ color: "#94a3b8", display: "block" }}>SELLING TOTAL</small>
+                <b>{money(totalSelling)}</b>
+              </div>
+              <div>
+                <small style={{ color: "#94a3b8", display: "block" }}>PURCHASE TOTAL</small>
+                <b>{money(totalPurchase)}</b>
+              </div>
+              <div>
+                <small style={{ color: "#94a3b8", display: "block" }}>MARGIN</small>
+                <b style={{ color: "#4ade80" }}>{money(totalSelling - totalPurchase)}</b>
+              </div>
+            </div>
+          </div>
+
+          {/* Customer Settlement */}
+          <div style={{ marginTop: "1rem", borderTop: "1px solid #e2e8f0", paddingTop: "0.75rem" }}>
+            <div className="eyebrow" style={{ fontSize: "11px", marginBottom: "4px" }}>
+              CUSTOMER SETTLEMENT
+            </div>
+            <Field label="Total Credit Received">
+              <input type="number" placeholder="0" value={totalCreditReceived} onChange={(e) => setTotalCreditReceived(e.target.value)} />
+            </Field>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem", marginTop: "0.5rem" }}>
+              <Field label="Cash Received">
+                <input type="number" placeholder="0" value={cashReceived} onChange={(e) => setCashReceived(e.target.value)} />
+              </Field>
+              <Field label="Cash Account">
+                <select value={cashAccount} onChange={(e) => setCashAccount(e.target.value)}>
+                  <option>Main Cash</option>
+                  <option>PSO Account</option>
+                  <option>HBL Account</option>
+                </select>
+              </Field>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem", marginTop: "0.5rem" }}>
+              <Field label="Home Expense">
+                <input type="number" placeholder="0" value={homeExpenseAmount} onChange={(e) => setHomeExpenseAmount(e.target.value)} />
+              </Field>
+              <Field label="Expense Category">
+                <select value={expenseCategory} onChange={(e) => setExpenseCategory(e.target.value)}>
+                  <option>Home Expense</option>
+                  <option>Fuel</option>
+                  <option>Salary</option>
+                </select>
+              </Field>
+            </div>
+
+            <Field label="Owner Drawings">
+              <input type="number" placeholder="0" value={ownerDrawingsAmount} onChange={(e) => setOwnerDrawingsAmount(e.target.value)} />
+            </Field>
+
+            <div
+              style={{
+                fontSize: "12px",
+                padding: "6px 10px",
+                borderRadius: "6px",
+                marginTop: "0.5rem",
+                background: settlementMatches ? "#f0fdf4" : "#fef2f2",
+                color: settlementMatches ? "#166534" : "#991b1b",
+                border: `1px solid ${settlementMatches ? "#bbf7d0" : "#fecaca"}`,
+              }}
+            >
+              {money(numCash)} + {money(numExpense)} + {money(numDrawings)} = <b>{money(settlementSum)}</b>{" "}
+              {settlementMatches ? "✓ Matches Credit Received" : `✕ Does not match Total Credit (${money(numCredit)})`}
+            </div>
+          </div>
+
+          {/* Direct Plant Payment */}
+          <div style={{ marginTop: "1rem", borderTop: "1px solid #e2e8f0", paddingTop: "0.75rem" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div className="eyebrow" style={{ fontSize: "11px" }}>
+                DIRECT PLANT PAYMENT (OPTIONAL)
+              </div>
+              {numPlantPay > 0 && (
+                <span
+                  style={{
+                    fontSize: "10px",
+                    padding: "2px 6px",
+                    borderRadius: "4px",
+                    fontWeight: "bold",
+                    background: isAdvancePlantPayment ? "#f3e8ff" : "#e0f2fe",
+                    color: isAdvancePlantPayment ? "#6b21a8" : "#075985",
+                  }}
+                >
+                  {isAdvancePlantPayment ? "ADVANCE PAYMENT" : "BALANCE ADJUSTED"}
+                </span>
+              )}
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem", marginTop: "0.5rem" }}>
+              <Field label="Plant Payment Amount">
+                <input type="number" placeholder="0" value={directPlantPayment} onChange={(e) => setDirectPlantPayment(e.target.value)} />
+              </Field>
+              <Field label="Paid From Account">
+                <select value={plantAccount} onChange={(e) => setPlantAccount(e.target.value)}>
+                  <option>Cheque</option>
+                  <option>Main Cash</option>
+                  <option>Bank Transfer</option>
+                </select>
+              </Field>
+            </div>
+          </div>
+
+          {/* Projected Ledger Updates */}
+          <div style={{ marginTop: "0.75rem", background: "#fffbebe6", border: "1px solid #fef3c7", padding: "8px", borderRadius: "6px", fontSize: "12px", color: "#92400e" }}>
+            <b>Projected Ledger Balances (Pending Approval):</b>
+            <div>Customer Bal: {money(selectedCustObj?.balance || 0)} → After Approval: <b>{money(projectedCustomerBal)}</b></div>
+            <div>Plant Payable: {money(selectedPlantObj?.opening || 0)} → After Approval: <b>{money(projectedPlantBal)}</b></div>
+          </div>
+
+          <button className="primary full" style={{ marginTop: "0.75rem" }} onClick={handleSubmitOrder}>
+            Submit Order (Pending Approval)
+          </button>
+        </Panel>
+
+        {/* Orders List & Queue */}
+        <Panel title={`Unified Orders Queue (${orders.length})`}>
+          <div className="table-head" style={{ display: "grid", gridTemplateColumns: "1.2fr 1.5fr 1fr 1fr 1fr", gap: "0.5rem", fontSize: "11px", fontWeight: "bold" }}>
+            <span>ID</span>
+            <span>Customer</span>
+            <span>Amount</span>
+            <span>Status</span>
+            <span>Action</span>
+          </div>
+
+          {orders.map((o) => (
+            <div
+              key={o.id}
+              className="table-row"
+              style={{ display: "grid", gridTemplateColumns: "1.2fr 1.5fr 1fr 1fr 1fr", gap: "0.5rem", alignItems: "center", fontSize: "12px" }}
+            >
+              <button
+                style={{ background: "none", border: "none", color: "#0284c7", cursor: "pointer", textDecoration: "underline", textAlign: "left", padding: 0 }}
+                onClick={() => setSelectedOrder(o)}
+              >
+                {o.display_id}
+              </button>
+              <b>{o.customerName}</b>
+              <span>{money(o.totalSellingAmount)}</span>
+              <div>
+                {o.status === "pending" && <span style={{ background: "#fef3c7", color: "#92400e", padding: "2px 6px", borderRadius: "4px", fontSize: "10px", fontWeight: "bold" }}>PENDING</span>}
+                {o.status === "approved" && <span style={{ background: "#dcfce7", color: "#166534", padding: "2px 6px", borderRadius: "4px", fontSize: "10px", fontWeight: "bold" }}>APPROVED</span>}
+                {o.status === "cancelled" && <span style={{ background: "#fee2e2", color: "#991b1b", padding: "2px 6px", borderRadius: "4px", fontSize: "10px", fontWeight: "bold" }}>CANCELLED</span>}
+              </div>
+              <div>
+                {o.status === "pending" ? (
+                  <div style={{ display: "flex", gap: "4px" }}>
+                    <button style={{ background: "#22c55e", color: "#fff", border: "none", padding: "2px 6px", borderRadius: "4px", cursor: "pointer" }} onClick={() => handleApprove(o)}>
+                      ✓
+                    </button>
+                    <button style={{ background: "#ef4444", color: "#fff", border: "none", padding: "2px 6px", borderRadius: "4px", cursor: "pointer" }} onClick={() => setConfirmCancelId(o.id)}>
+                      ✕
+                    </button>
+                  </div>
+                ) : (
+                  <button style={{ background: "none", border: "none", color: "#64748b", cursor: "pointer" }} onClick={() => setSelectedOrder(o)}>
+                    View
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </Panel>
       </div>
-    ))}
-  </Panel></div></>
+
+      {/* Detail / Approval Modal */}
+      {selectedOrder && (
+        <Modal title={`Unified Order: ${selectedOrder.display_id}`} onClose={() => setSelectedOrder(null)}>
+          <div style={{ fontSize: "13px", display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", background: "#f8fafc", padding: "8px", borderRadius: "6px" }}>
+              <div>
+                Customer: <b>{selectedOrder.customerName}</b>
+              </div>
+              <div>
+                Plant: <b>{selectedOrder.plantName}</b>
+              </div>
+            </div>
+
+            <div style={{ border: "1px solid #e2e8f0", padding: "8px", borderRadius: "6px" }}>
+              <b>Order Items Breakdown:</b>
+              <div>11.8 KG: {selectedOrder.q11} cyls @ {money(selectedOrder.sellingRate11)}</div>
+              <div>45.4 KG: {selectedOrder.q45} cyls @ {money(selectedOrder.sellingRate45)}</div>
+              <div style={{ borderTop: "1px solid #eee", marginTop: "4px", paddingTop: "4px" }}>
+                Total Sale: <b>{money(selectedOrder.totalSellingAmount)}</b> | Purchase Cost: <b>{money(selectedOrder.totalPurchaseAmount)}</b>
+              </div>
+            </div>
+
+            <div style={{ border: "1px solid #e2e8f0", padding: "8px", borderRadius: "6px" }}>
+              <b>Settlement & Payment Breakdown:</b>
+              <div>Credit Received: {money(selectedOrder.totalCreditReceived)}</div>
+              <small style={{ color: "#64748b" }}>
+                (Cash: {money(selectedOrder.cashReceived)} | Expense: {money(selectedOrder.homeExpenseAmount)} | Drawings: {money(selectedOrder.ownerDrawingsAmount)})
+              </small>
+              <div style={{ marginTop: "4px" }}>Direct Plant Payment: {money(selectedOrder.directPlantPayment)}</div>
+            </div>
+
+            {selectedOrder.status === "pending" ? (
+              <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.5rem" }}>
+                <button className="primary full" onClick={() => handleApprove(selectedOrder)}>
+                  Approve Order & Mutate Ledgers
+                </button>
+                <button style={{ background: "#ef4444", color: "#fff", border: "none", padding: "8px 12px", borderRadius: "6px", cursor: "pointer" }} onClick={() => handleCancel(selectedOrder.id)}>
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <div style={{ textAlign: "center", color: "#64748b", fontStyle: "italic" }}>
+                Order Status: <b>{selectedOrder.status.toUpperCase()}</b> {selectedOrder.approvedBy ? `by ${selectedOrder.approvedBy}` : ""}
+              </div>
+            )}
+          </div>
+        </Modal>
+      )}
+
+      {/* Cancel Confirmation Modal */}
+      {confirmCancelId && (
+        <Modal title="Confirm Cancellation" onClose={() => setConfirmCancelId(null)}>
+          <p style={{ fontSize: "13px", color: "#64748b" }}>
+            Are you sure you want to cancel this pending order? Ledger balances for both the Customer and Plant will remain completely untouched.
+          </p>
+          <div style={{ display: "flex", gap: "0.5rem", marginTop: "1rem" }}>
+            <button className="secondary full" onClick={() => setConfirmCancelId(null)}>
+              Keep Pending
+            </button>
+            <button style={{ background: "#ef4444", color: "#fff", border: "none", padding: "8px 12px", borderRadius: "6px", cursor: "pointer", width: "100%" }} onClick={() => handleCancel(confirmCancelId)}>
+              Confirm Cancel
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
 }
 
 function CustomerLedger({customers,selected,setSelected,search,setSearch,sales,payments}:{customers:Customer[];selected:string;setSelected:(x:string)=>void;search:string;setSearch:(x:string)=>void;sales:Sale[];payments:Payment[]}) {
@@ -631,7 +1083,6 @@ function CustomerLedger({customers,selected,setSelected,search,setSearch,sales,p
   let balance=opening; const rows=[{id:"OPEN",date:"Opening balance",desc:"Opening balance",sale:0,payment:0,balance}];
   [...csales.map(s=>({date:s.date,id:s.id,desc:`${s.q11?`${s.q11} × 11.8 KG`:``}${s.q11&&s.q45?" + ":""}${s.q45?`${s.q45} × 45.4 KG`:``}`,sale:s.amount,payment:0})),...cp.map(p=>({date:p.date,id:p.id,desc:`Payment · ${p.method}`,sale:0,payment:p.amount}))].sort((a,b)=>a.date.localeCompare(b.date)).forEach(r=>{balance+=r.sale-r.payment;rows.push({...r,balance})});
 
-  // Explicit 6-column grid for header and row layout
   const ledgerGridStyle: React.CSSProperties = {
     display: "grid",
     gridTemplateColumns: "1.2fr 1.2fr 2fr 1fr 1fr 1.2fr",
@@ -643,7 +1094,6 @@ function CustomerLedger({customers,selected,setSelected,search,setSearch,sales,p
   return <><Header eyebrow="CUSTOMER LEDGER" title="Monthly statement, running balance" desc="Opening balance is derived from the ledger. Select a customer and month to see exactly how the balance moved."/><div className="ledger-layout"><div className="customer-list"><label>Customers</label><input placeholder="Search" value={search} onChange={e=>setSearch(e.target.value)}/>{list.map(x=><button key={x.id} className={x.id===c.id?"selected":""} onClick={()=>setSelected(x.id)}><b>{x.name}</b><small>{x.mobile}</small><strong>{money(x.balance)}</strong></button>)}</div><div><Panel title={`${c.name} · ${c.mobile}`}><div className="stats-grid four"><Stat label="OPENING BALANCE" value={money(opening)}/><Stat label="TOTAL SALES" value={money(csales.reduce((a,s)=>a+s.amount,0))}/><Stat label="TOTAL PAYMENTS" value={money(cp.reduce((a,p)=>a+p.amount,0))} accent/><Stat label="CLOSING BALANCE" value={money(c.balance)}/></div><div className="stats-grid four"><Stat label="11.8 KG SOLD" value={String(csales.reduce((a,s)=>a+s.q11,0))}/><Stat label="45.4 KG SOLD" value={String(csales.reduce((a,s)=>a+s.q45,0))}/><Stat label="TOTAL KG" value={kg(csales.reduce((a,s)=>a+s.q11,0),csales.reduce((a,s)=>a+s.q45,0)).toFixed(2)}/><Stat label="TRANSACTIONS" value={String(csales.length+cp.length)}/></div></Panel><Panel title="Daily running balance"><div className="table-head" style={{...ledgerGridStyle, fontWeight: "600", fontSize: "0.85rem", opacity: 0.7, borderBottom: "1px solid #eee"}}><span>DATE</span><span>ID</span><span>DESCRIPTION</span><span>SALE</span><span>PAYMENT</span><span>BALANCE</span></div>{rows.map((r,idx)=><div className="table-row ledger-row" style={ledgerGridStyle} key={r.id||idx}><span>{r.date}</span><span>{r.id}</span><span>{r.desc}</span><span>{r.sale?money(r.sale):"—"}</span><span>{r.payment?money(r.payment):"—"}</span><b>{money(r.balance)}</b></div>)}</Panel></div></div></>
 }
 function Customers({customers,setCustomers,onToast,openModal}:{customers:Customer[];setCustomers:React.Dispatch<React.SetStateAction<Customer[]>>;onToast:(x:string)=>void;openModal:()=>void}) {
-  // 6-column grid layout with dedicated width for combined actions
   const customerGridStyle: React.CSSProperties = {
     display: "grid",
     gridTemplateColumns: "1fr 2fr 1.5fr 1.5fr 1fr 2.5fr",
@@ -665,7 +1115,6 @@ function Customers({customers,setCustomers,onToast,openModal}:{customers:Custome
           <input placeholder="Name, mobile, shop or ID"/>
         </div>
 
-        {/* Single ACTIONS column header */}
         <div 
           className="table-head" 
           style={{
@@ -684,7 +1133,6 @@ function Customers({customers,setCustomers,onToast,openModal}:{customers:Custome
           <span>ACTIONS</span>
         </div>
 
-        {/* Table Rows */}
         {customers.map(c => (
           <div className="table-row" style={customerGridStyle} key={c.id}>
             <span>{c.id}</span>
@@ -693,7 +1141,6 @@ function Customers({customers,setCustomers,onToast,openModal}:{customers:Custome
             <strong>{money(c.balance)}</strong>
             <span><span className="pill">{c.status}</span></span>
             
-            {/* Combined Action Buttons aligned neatly to the left */}
             <div style={{ display: "flex", gap: "0.75rem", alignItems: "center", justifyContent: "flex-start" }}>
               <button className="link" style={{ textAlign: "left", padding: 0 }} onClick={() => onToast(`Opened ${c.name}`)}>
                 Add charge
@@ -760,7 +1207,6 @@ function Purchases({
     { opening: 0, pur: 0, pay: 0, q11: 0, q45: 0, balance: 0, kg: 0 }
   );
 
-  // Explicit 10-column grid layout style
   const purchaseGridStyle: React.CSSProperties = {
     display: "grid",
     gridTemplateColumns: "0.4fr 2fr 1.2fr 1.2fr 0.8fr 0.8fr 1fr 1.2fr 1.2fr 1.2fr",
@@ -815,7 +1261,6 @@ function Purchases({
           </select>
         </div>
 
-        {/* Header Row */}
         <div
           className="table-head"
           style={{
@@ -838,7 +1283,6 @@ function Purchases({
           <span>CLOSING</span>
         </div>
 
-        {/* Data Rows */}
         {rows.map((r, i) => (
           <div className="table-row purchase-row" style={purchaseGridStyle} key={r.id}>
             <span>{i + 1}</span>
@@ -854,7 +1298,6 @@ function Purchases({
           </div>
         ))}
 
-        {/* Footer Totals Row */}
         <div
           className="grand-total"
           style={{
